@@ -145,11 +145,12 @@ class View(QOpenGLWidget):
         polygons = sf.shapes() 
         for polygon in polygons:
             polygon = shapely.geometry.shape(polygon)
-            yield from [polygon] if polygon.geom_type == 'Polygon' else polygon
+            yield from [polygon] if polygon.geom_type == 'Polygon' else polygon.geoms
         
     def LLH_to_ECEF(self, lat, lon, alt):
-        ecef, llh = pyproj.Proj(proj='geocent'), pyproj.Proj(proj='latlong')
-        x, y, z = pyproj.transform(llh, ecef, lon, lat, alt, radians=False)
+        if not hasattr(self, 'transformer'):
+            self.transformer = pyproj.Transformer.from_crs({'proj': 'latlong'}, {'proj': 'geocent'})
+        x, y, z = self.transformer.transform(lon, lat, alt)
         return x/1000000, y/1000000, z/1000000
         
 class Node():
@@ -285,8 +286,13 @@ class PyEarth(QMainWindow):
         layout.addWidget(self.view, 0, 0)
                 
     def import_shapefile(self):
-        self.view.shapefile = QFileDialog.getOpenFileName(self, 'Import')[0]
-        self.view.create_polygons()
+        shapefile = QFileDialog.getOpenFileName(self, 'Import')[0]
+        if shapefile:
+            self.view.shapefile = shapefile
+            # the display lists can only be created with the OpenGL context current
+            self.view.makeCurrent()
+            self.view.create_polygons()
+            self.view.doneCurrent()
         
     def import_project(self):
         filepath = QFileDialog.getOpenFileName(self, 'Import project', 
